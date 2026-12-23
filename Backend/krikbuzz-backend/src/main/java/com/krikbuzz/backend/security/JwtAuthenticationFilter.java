@@ -11,16 +11,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import com.krikbuzz.backend.service.JwtService;
 
-
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-
 import io.jsonwebtoken.JwtException;
-
-
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -38,7 +34,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain)
             throws ServletException, IOException {
 
+        System.out.println("========== JWT FILTER CALLED ==========");
+        System.out.println("Request URI: " + request.getRequestURI());
+
         String authHeader = request.getHeader("Authorization");
+
+        System.out.println("Authorization header present: " + (authHeader != null));
 
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
@@ -47,24 +48,43 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String token = authHeader.substring(7);
 
+       
+        System.out.println("BEFORE TRY");
         try {
-            if (jwtService.isTokenValid(token)
-                    && SecurityContextHolder.getContext().getAuthentication() == null) {
+
+            System.out.println("INSIDE TRY STARTED");
+
+            boolean valid = jwtService.isTokenValid(token);
+
+            System.out.println("JWT token valid: " + valid);
+
+            if (valid && SecurityContextHolder.getContext().getAuthentication() == null) {
+
                 String email = jwtService.extractEmail(token);
                 String role = jwtService.extractRole(token);
 
-                UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                        email,
-                        null,
-                        List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+                System.out.println("JWT email extracted: " + email);
+                System.out.println("JWT role extracted: " + role);
 
-                SecurityContextHolder.getContext()
-                        .setAuthentication(authentication);
+                if (email != null && role != null && !role.isBlank()) {
+                    UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                            email,
+                            null,
+                            List.of(new SimpleGrantedAuthority("ROLE_" + role)));
 
+                    SecurityContextHolder.getContext()
+                            .setAuthentication(authentication);
+
+                }
             }
-        } catch (JwtException | IllegalArgumentException exception) {
+        } catch (JwtException | IllegalArgumentException e)
+
+        {
+            System.out.println("ERROR: " + e.getMessage());
             SecurityContextHolder.clearContext();
         }
+
+        System.out.println("AFTER TRY");
 
         filterChain.doFilter(request, response);
 

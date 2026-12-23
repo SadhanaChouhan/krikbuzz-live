@@ -13,7 +13,7 @@ import lombok.Setter;
 public class JwtProperties {
 
     private  String secret;
-    private  long expirtionMs;
+    private  long expirationMs;
 
 
 }
