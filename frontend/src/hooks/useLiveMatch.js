@@ -9,18 +9,25 @@ export default function useLiveMatch(matchKey = "demo") {
   const [balls, setBalls] = useState([]);
   const [scoreboard, setScoreboard] = useState(null);
   const [connected, setConnected] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const lastSeqRef = useRef(0);
 
   const mergeBalls = useCallback((incomingBalls) => {
+    if (!Array.isArray(incomingBalls) || incomingBalls.length === 0) {
+      return;
+    }
+
     setBalls((previous) => {
       const ballMap = new Map(
         previous.map((ball) => [ball.seq, ball])
       );
 
       incomingBalls.forEach((ball) => {
-        ballMap.set(ball.seq, ball);
+        if (ball && typeof ball.seq === "number") {
+          ballMap.set(ball.seq, ball);
+        }
       });
 
       const merged = Array.from(ballMap.values()).sort(
@@ -29,7 +36,7 @@ export default function useLiveMatch(matchKey = "demo") {
 
       lastSeqRef.current = merged.reduce(
         (maxSeq, ball) => Math.max(maxSeq, ball.seq),
-        0
+        lastSeqRef.current
       );
 
       return merged;
@@ -47,8 +54,8 @@ export default function useLiveMatch(matchKey = "demo") {
       }
 
       const data = await response.json();
-
       mergeBalls(data.balls ?? []);
+      setError(null);
     } catch (err) {
       setError(err.message);
     }
@@ -77,49 +84,61 @@ export default function useLiveMatch(matchKey = "demo") {
     let cancelled = false;
 
     lastSeqRef.current = 0;
-    setBalls([]);
-    setScoreboard(null);
-    setError(null);
-    setConnected(false);
 
     async function loadInitialData() {
       await Promise.all([
         fetchMissedBalls(),
         fetchScoreboard(),
       ]);
+
+      if (!cancelled) {
+        setLoading(false);
+      }
     }
 
     loadInitialData();
 
-    websocketService.connect(async () => {
-      if (cancelled) return;
+    websocketService.connect(
+      async () => {
+        if (cancelled) return;
 
-      setConnected(true);
-      setError(null);
+        setConnected(true);
+        setError(null);
 
-      // Subscribe first to avoid missing events during replay.
-      ballSubscription = websocketService.subscribe(
-        `/topic/matches/${matchKey}/balls`,
-        (newBall) => {
-          mergeBalls([newBall]);
+        // Clean up any previous subscriptions on reconnect.
+        ballSubscription?.unsubscribe();
+        scoreboardSubscription?.unsubscribe();
+
+        // Subscribe first to avoid missing events during replay.
+        ballSubscription = websocketService.subscribe(
+          `/topic/matches/${matchKey}/balls`,
+          (newBall) => {
+            mergeBalls([newBall]);
+          }
+        );
+
+        scoreboardSubscription = websocketService.subscribe(
+          `/topic/matches/${matchKey}/scoreboard`,
+          (newScoreboard) => {
+            setScoreboard(newScoreboard);
+          }
+        );
+
+        // Recover deliveries missed while disconnected using last received sequence.
+        await fetchMissedBalls();
+        await fetchScoreboard();
+      },
+      () => {
+        if (!cancelled) {
+          setConnected(false);
         }
-      );
-
-      scoreboardSubscription = websocketService.subscribe(
-        `/topic/matches/${matchKey}/scoreboard`,
-        (newScoreboard) => {
-          setScoreboard(newScoreboard);
+      },
+      () => {
+        if (!cancelled) {
+          setConnected(false);
         }
-      );
-
-      // Recover deliveries missed while disconnected.
-      await fetchMissedBalls();
-      await fetchScoreboard();
-    }, () => {
-      if (!cancelled) {
-        setConnected(false);
       }
-    });
+    );
 
     return () => {
       cancelled = true;
@@ -138,6 +157,7 @@ export default function useLiveMatch(matchKey = "demo") {
     balls,
     scoreboard,
     connected,
+    loading,
     error,
   };
 }

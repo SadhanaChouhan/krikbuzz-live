@@ -47,7 +47,7 @@ public class MatchServiceImpl implements MatchService {
 
         return matchRepository.findByMatchKey(matchKey)
                 .orElseThrow(() -> new EntityNotFoundException(
-                        "Mtch not found" + matchKey));
+                        "Match not found: " + matchKey));
 
     }
 
@@ -101,9 +101,9 @@ public class MatchServiceImpl implements MatchService {
                 .toList();
 
         int totalRuns = inningsBalls.stream()
-                .mapToInt(ball -> ball.getRuns() == null
-                        ? 0
-                        : ball.getRuns())
+                .mapToInt(ball -> ball.getTotalRuns() != null
+                        ? ball.getTotalRuns()
+                        : (ball.getRuns() != null ? ball.getRuns() : 0))
                 .sum();
 
         int wickets = (int) inningsBalls.stream()

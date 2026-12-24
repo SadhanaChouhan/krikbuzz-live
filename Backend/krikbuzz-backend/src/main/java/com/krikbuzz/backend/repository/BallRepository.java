@@ -30,4 +30,6 @@ public interface BallRepository extends JpaRepository<Ball, Long> {
                         String matchKey,
                         Integer cycleNumber,
                         Integer innings);
+
+        Optional<Ball> findByMatch_MatchKeyAndSeq(String matchKey, Integer seq);
 }

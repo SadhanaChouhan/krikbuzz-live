@@ -36,9 +36,6 @@ public class JwtService {
         Date expiration = new Date(
                 issuedAt.getTime() + jwtProperties.getExpirationMs());
 
-        System.out.println("JWT Expiration (ms): "
-                + jwtProperties.getExpirationMs());
-
         return Jwts.builder()
                 .subject(user.getEmail())
                 .claim("userId", user.getId())
@@ -70,21 +67,11 @@ public class JwtService {
         try {
             Claims claims = extractAllClaims(token);
 
-            System.out.println("JWT subject: " + claims.getSubject());
-            System.out.println("JWT issued at: " + claims.getIssuedAt());
-            System.out.println("JWT expires at: " + claims.getExpiration());
-
             return claims.getSubject() != null
                     && claims.getExpiration().after(new Date());
         } catch (JwtException | IllegalArgumentException exception) {
-
-            System.out.println("JWT VALIDATION FAILED");
-            System.out.println("Exception type: " + exception.getClass().getName());
-            System.out.println("Exception message: " + exception.getMessage());
-
             return false;
         }
-
     }
 
 }

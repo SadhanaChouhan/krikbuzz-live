@@ -8,6 +8,7 @@ import lombok.Getter;
 public class BallResponse {
 
     private Integer seq;
+    private Integer cycleNumber;
     private Integer innings;
     private Integer overNumber;
     private Integer ballNumber;

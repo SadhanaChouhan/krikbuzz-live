@@ -10,14 +10,20 @@ const WS_URL = import.meta.env.VITE_WS_BASE_URL || "http://localhost:8080/ws";
 class WebSocketService {
   client = null;
 
-  connect(onConnected, onError) {
+  connect(onConnected, onError, onDisconnected) {
     if (this.client?.active) return;
 
     this.client = new Client({
       webSocketFactory: () => new SockJS(WS_URL),
-      reconnectDelay: 5000,
+      reconnectDelay: 2500,
       onConnect: () => {
         onConnected?.();
+      },
+      onDisconnect: () => {
+        onDisconnected?.();
+      },
+      onWebSocketClose: () => {
+        onDisconnected?.();
       },
       onStompError: (frame) => {
         console.error("WebSocket error:", frame.headers.message);

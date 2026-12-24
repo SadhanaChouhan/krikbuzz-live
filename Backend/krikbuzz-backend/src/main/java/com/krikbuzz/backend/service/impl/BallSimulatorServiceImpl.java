@@ -30,11 +30,11 @@ public class BallSimulatorServiceImpl implements BallSimulatorService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Override
-    @Scheduled(fixedRate = 3000)
+    @Scheduled(fixedRate = 3000, initialDelay = 3000)
     @Transactional
     public void simulateDemoBall() {
 
-        Match match = matchService.getMatchByKey("demo");
+        Match match = matchService.createDemoMatchIfNotExists();
 
         List<Ball> allBalls = ballRepository
                 .findByMatch_MatchKeyAndSeqGreaterThanOrderBySeqAsc(
@@ -72,12 +72,16 @@ public class BallSimulatorServiceImpl implements BallSimulatorService {
         int overNumber = 1;
         int ballNumber = 1;
 
+        int firstInningsRuns = 0;
+        int secondInningsRuns = 0;
+        long currentInningsWicketsBeforeBall = 0;
+
         if (!cycleBalls.isEmpty()) {
 
             Ball lastBall = cycleBalls.get(cycleBalls.size() - 1);
 
             // Calculate first innings total
-            int firstInningsRuns = cycleBalls.stream()
+            firstInningsRuns = cycleBalls.stream()
                     .filter(ball -> ball.getInnings() == 1)
                     .mapToInt(ball -> ball.getTotalRuns() == null
                             ? 0
@@ -85,29 +89,27 @@ public class BallSimulatorServiceImpl implements BallSimulatorService {
                     .sum();
 
             // Calculate second innings total
-            int secondInningsRuns = cycleBalls.stream()
+            secondInningsRuns = cycleBalls.stream()
                     .filter(ball -> ball.getInnings() == 2)
                     .mapToInt(ball -> ball.getTotalRuns() == null
                             ? 0
                             : ball.getTotalRuns())
                     .sum();
 
-            // Check whether second innings has chased the target
+            // Check whether second innings has already chased the target
             if (lastBall.getInnings() == 2
                     && secondInningsRuns > firstInningsRuns) {
 
                 match.setStatus("COMPLETED");
                 matchRepository.save(match);
-
-                System.out.println(
-                        "MATCH COMPLETED | Target chased | Cycle: " + cycleNumber);
-
                 return;
             }
 
             innings = lastBall.getInnings();
             overNumber = lastBall.getOverNumber();
-            ballNumber = lastBall.getBallNumber() + 1;
+            ballNumber = Boolean.TRUE.equals(lastBall.getLegalDelivery())
+                    ? lastBall.getBallNumber() + 1
+                    : lastBall.getBallNumber();
 
             if (ballNumber > 6) {
                 ballNumber = 1;
@@ -138,11 +140,14 @@ public class BallSimulatorServiceImpl implements BallSimulatorService {
                     innings = 2;
                     overNumber = 1;
                     ballNumber = 1;
+                    currentInningsWicketsBeforeBall = 0;
                 } else {
                     match.setStatus("COMPLETED");
                     matchRepository.save(match);
                     return;
                 }
+            } else {
+                currentInningsWicketsBeforeBall = wickets;
             }
         }
 
@@ -182,8 +187,23 @@ public class BallSimulatorServiceImpl implements BallSimulatorService {
 
         ballRepository.save(ball);
 
+        // Immediately mark match completed if this delivery ends innings 2
+        if (innings == 2) {
+            int updatedSecondInningsRuns = secondInningsRuns + runs;
+            long updatedWickets = currentInningsWicketsBeforeBall + (wicket ? 1 : 0);
+            boolean oversCompleted = overNumber >= match.getTotalOvers() && ballNumber >= 6;
+
+            if (updatedSecondInningsRuns > firstInningsRuns
+                    || updatedWickets >= 10
+                    || oversCompleted) {
+                match.setStatus("COMPLETED");
+                matchRepository.save(match);
+            }
+        }
+
         BallResponse ballResponse = new BallResponse(
                 ball.getSeq(),
+                ball.getCycleNumber(),
                 ball.getInnings(),
                 ball.getOverNumber(),
                 ball.getBallNumber(),
@@ -197,12 +217,5 @@ public class BallSimulatorServiceImpl implements BallSimulatorService {
                 new BallCreatedEvent(
                         match.getMatchKey(),
                         ballResponse));
-
-        System.out.println(
-                "BALL GENERATED | Cycle: " + cycleNumber
-                        + " | Innings: " + innings
-                        + " | Over: " + overNumber
-                        + " | Ball: " + ballNumber
-                        + " | Seq: " + seq);
     }
 }

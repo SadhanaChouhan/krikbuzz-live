@@ -1,19 +1,88 @@
 
+import { useState } from "react";
 import useLiveMatch from "./hooks/useLiveMatch";
+import { useAuth } from "./context/AuthContext";
+
+import Login from "./components/auth/Login";
+import Register from "./components/auth/Register";
+import PredictionCard from "./components/predictions/PredictionCard";
+import Leaderboard from "./components/predictions/Leaderboard";
+
 import "./App.css";
 
+function getBallBadgeClass(ball) {
+  if (ball.wicket) return "runs wicket";
+  if (ball.runs === 6) return "runs six";
+  if (ball.runs === 4) return "runs four";
+  if (ball.runs === 0) return "runs dot-ball";
+  return "runs";
+}
+
 function App() {
-  const { balls, scoreboard, connected, error } = useLiveMatch("demo");
+  const { balls, scoreboard, connected, loading, error } = useLiveMatch("demo");
+  const { user, isAuthenticated, login, logout } = useAuth();
+
+  const [authMode, setAuthMode] = useState("login");
+  const [leaderboardRefresh, setLeaderboardRefresh] = useState(0);
 
   const recentBalls = [...balls].slice(-12).reverse();
+
+  if (!isAuthenticated) {
+    return (
+      <main className="app">
+        <header className="navbar">
+          <h1>🏏 Krikbuzz<span>Live</span></h1>
+        </header>
+
+        <section className="auth-section">
+          {authMode === "login" ? (
+            <>
+              <Login />
+              <p className="auth-switch">
+                New to Krikbuzz?{" "}
+                <button
+                  type="button"
+                  onClick={() => setAuthMode("register")}
+                >
+                  Create Account
+                </button>
+              </p>
+            </>
+          ) : (
+            <>
+              <Register onLogin={login} />
+              <p className="auth-switch">
+                Already registered?{" "}
+                <button
+                  type="button"
+                  onClick={() => setAuthMode("login")}
+                >
+                  Login
+                </button>
+              </p>
+            </>
+          )}
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="app">
       <header className="navbar">
         <h1>🏏 Krikbuzz<span>Live</span></h1>
+
         <div className="connection">
           <span className={connected ? "dot online" : "dot"} />
-          {connected ? "LIVE CONNECTION" : "CONNECTING..."}
+          <span>{connected ? "LIVE CONNECTION" : "RECONNECTING..."}</span>
+        </div>
+
+        <div className="user-menu">
+          <span className="user-name">{user?.name}</span>
+          {user?.role && <span className="role-badge">{user.role}</span>}
+          <button type="button" onClick={logout}>
+            Logout
+          </button>
         </div>
       </header>
 
@@ -26,39 +95,59 @@ function App() {
       <section className="score-card">
         <div className="score-heading">
           <div>
-            <p className="muted">CURRENT INNINGS</p>
-            <h3>
-              {scoreboard?.innings === 2 ? "Australia" : "India"}
-            </h3>
+            <p className="muted">
+              INNINGS {scoreboard?.innings ?? 1}
+            </p>
+            <h3>{scoreboard?.innings === 2 ? "Australia" : "India"}</h3>
           </div>
           <span className="live-badge">LIVE</span>
         </div>
 
-        <div className="score">
-          {scoreboard
-            ? `${scoreboard.runs}/${scoreboard.wickets}`
-            : "--/--"}
-        </div>
+        {loading && !scoreboard ? (
+          <p className="empty">Loading live scoreboard...</p>
+        ) : (
+          <>
+            <div className="score">
+              {scoreboard
+                ? `${scoreboard.runs}/${scoreboard.wickets}`
+                : "--/--"}
+            </div>
 
-        <p className="overs">
-          Overs: {scoreboard?.overs ?? "0.0"} 
-        </p>
+            <p className="overs">Overs: {scoreboard?.overs ?? "0.0"}</p>
 
-        <div className="stats">
-          <div>
-            <span>Run Rate</span>
-            <strong>{scoreboard?.runRate ?? "0.00"}</strong>
-          </div>
-          <div>
-            <span>Overs</span>
-            <strong>{scoreboard?.overs ?? "0.0"}</strong>
-          </div>
-          <div>
-            <span>Wickets</span>
-            <strong>{scoreboard?.wickets ?? 0}</strong>
-          </div>
-        </div>
+            <div className="stats">
+              <div>
+                <span>Run Rate</span>
+                <strong>
+                  {scoreboard?.runRate != null
+                    ? Number(scoreboard.runRate).toFixed(2)
+                    : "0.00"}
+                </strong>
+              </div>
+              <div>
+                <span>Overs</span>
+                <strong>{scoreboard?.overs ?? "0.0"}</strong>
+              </div>
+              <div>
+                <span>Wickets</span>
+                <strong>{scoreboard?.wickets ?? 0}</strong>
+              </div>
+            </div>
+          </>
+        )}
       </section>
+
+      <div className="match-panels">
+        <PredictionCard
+          matchKey="demo"
+          balls={balls}
+          onPredictionSubmitted={() =>
+            setLeaderboardRefresh((count) => count + 1)
+          }
+        />
+
+        <Leaderboard matchKey="demo" refreshTrigger={leaderboardRefresh} />
+      </div>
 
       <section className="commentary">
         <div className="section-heading">
@@ -66,9 +155,15 @@ function App() {
           <span>{balls.length} deliveries</span>
         </div>
 
-        {error && <p className="error">{error}</p>}
+        {error && (
+          <p className="alert alert-error" role="alert">
+            {error}
+          </p>
+        )}
 
-        {recentBalls.length === 0 ? (
+        {loading && recentBalls.length === 0 ? (
+          <p className="empty">Loading live commentary...</p>
+        ) : recentBalls.length === 0 ? (
           <p className="empty">Waiting for the next delivery...</p>
         ) : (
           recentBalls.map((ball) => (
@@ -78,11 +173,15 @@ function App() {
               </div>
               <div className="ball-details">
                 <strong>
-                  {ball.wicket ? "WICKET!" : `${ball.runs} RUNS`}
+                  {ball.wicket
+                    ? "WICKET!"
+                    : ball.runs === 1
+                    ? "1 RUN"
+                    : `${ball.runs} RUNS`}
                 </strong>
                 <p>{ball.commentary}</p>
               </div>
-              <span className="runs">
+              <span className={getBallBadgeClass(ball)}>
                 {ball.wicket ? "W" : ball.runs}
               </span>
             </article>
@@ -91,7 +190,7 @@ function App() {
       </section>
 
       <footer>
-        <p>KRikbuzz Live · Experience every ball</p>
+        <p>Krikbuzz Live · Experience every ball</p>
       </footer>
     </main>
   );

@@ -69,6 +69,7 @@ public class MatchController {
 
         return new BallResponse(
                 ball.getSeq(),
+                ball.getCycleNumber(),
                 ball.getInnings(),
                 ball.getOverNumber(),
                 ball.getBallNumber(),
