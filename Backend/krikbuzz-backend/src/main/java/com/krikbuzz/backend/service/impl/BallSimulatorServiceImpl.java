@@ -4,12 +4,15 @@ package com.krikbuzz.backend.service.impl;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.krikbuzz.backend.dto.response.BallResponse;
 import com.krikbuzz.backend.entity.Ball;
 import com.krikbuzz.backend.entity.Match;
+import com.krikbuzz.backend.event.BallCreatedEvent;
 import com.krikbuzz.backend.repository.BallRepository;
 import com.krikbuzz.backend.repository.MatchRepository;
 import com.krikbuzz.backend.service.interfaces.BallSimulatorService;
@@ -24,6 +27,7 @@ public class BallSimulatorServiceImpl implements BallSimulatorService {
     private final BallRepository ballRepository;
     private final MatchRepository matchRepository;
     private final MatchService matchService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Scheduled(fixedRate = 3000)
@@ -177,6 +181,22 @@ public class BallSimulatorServiceImpl implements BallSimulatorService {
                 .build();
 
         ballRepository.save(ball);
+
+        BallResponse ballResponse = new BallResponse(
+                ball.getSeq(),
+                ball.getInnings(),
+                ball.getOverNumber(),
+                ball.getBallNumber(),
+                ball.getRuns(),
+                ball.getTotalRuns(),
+                ball.getWicket(),
+                ball.getLegalDelivery(),
+                ball.getCommentary());
+
+        eventPublisher.publishEvent(
+                new BallCreatedEvent(
+                        match.getMatchKey(),
+                        ballResponse));
 
         System.out.println(
                 "BALL GENERATED | Cycle: " + cycleNumber

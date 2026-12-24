@@ -1,122 +1,100 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+
+import useLiveMatch from "./hooks/useLiveMatch";
+import "./App.css";
 
 function App() {
-  const [count, setCount] = useState(0)
+  const { balls, scoreboard, connected, error } = useLiveMatch("demo");
+
+  const recentBalls = [...balls].slice(-12).reverse();
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <main className="app">
+      <header className="navbar">
+        <h1>🏏 Krikbuzz<span>Live</span></h1>
+        <div className="connection">
+          <span className={connected ? "dot online" : "dot"} />
+          {connected ? "LIVE CONNECTION" : "CONNECTING..."}
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
+      </header>
+
+      <section className="hero">
+        <p className="eyebrow">INTERNATIONAL T20</p>
+        <h2>India <span>VS</span> Australia</h2>
+        <p className="match-status">● LIVE MATCH</p>
       </section>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+      <section className="score-card">
+        <div className="score-heading">
+          <div>
+            <p className="muted">CURRENT INNINGS</p>
+            <h3>
+              {scoreboard?.innings === 2 ? "Australia" : "India"}
+            </h3>
+          </div>
+          <span className="live-badge">LIVE</span>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
+
+        <div className="score">
+          {scoreboard
+            ? `${scoreboard.runs}/${scoreboard.wickets}`
+            : "--/--"}
+        </div>
+
+        <p className="overs">
+          Overs: {scoreboard?.overs ?? "0.0"} 
+        </p>
+
+        <div className="stats">
+          <div>
+            <span>Run Rate</span>
+            <strong>{scoreboard?.runRate ?? "0.00"}</strong>
+          </div>
+          <div>
+            <span>Overs</span>
+            <strong>{scoreboard?.overs ?? "0.0"}</strong>
+          </div>
+          <div>
+            <span>Wickets</span>
+            <strong>{scoreboard?.wickets ?? 0}</strong>
+          </div>
         </div>
       </section>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+      <section className="commentary">
+        <div className="section-heading">
+          <h3>Ball-by-ball Commentary</h3>
+          <span>{balls.length} deliveries</span>
+        </div>
+
+        {error && <p className="error">{error}</p>}
+
+        {recentBalls.length === 0 ? (
+          <p className="empty">Waiting for the next delivery...</p>
+        ) : (
+          recentBalls.map((ball) => (
+            <article className="ball-item" key={ball.seq}>
+              <div className="ball-number">
+                {ball.overNumber}.{ball.ballNumber}
+              </div>
+              <div className="ball-details">
+                <strong>
+                  {ball.wicket ? "WICKET!" : `${ball.runs} RUNS`}
+                </strong>
+                <p>{ball.commentary}</p>
+              </div>
+              <span className="runs">
+                {ball.wicket ? "W" : ball.runs}
+              </span>
+            </article>
+          ))
+        )}
+      </section>
+
+      <footer>
+        <p>KRikbuzz Live · Experience every ball</p>
+      </footer>
+    </main>
+  );
 }
 
-export default App
+export default App;

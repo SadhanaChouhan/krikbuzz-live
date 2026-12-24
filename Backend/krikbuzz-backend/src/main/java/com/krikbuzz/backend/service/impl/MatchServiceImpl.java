@@ -89,18 +89,21 @@ public class MatchServiceImpl implements MatchService {
                 .toList();
 
         int currentInnings = cycleBalls.stream()
-                .mapToInt(Ball::getInnings)
+                .mapToInt(ball -> ball.getInnings() == null
+                        ? 1
+                        : ball.getInnings())
                 .max()
                 .orElse(1);
 
         List<Ball> inningsBalls = cycleBalls.stream()
-                .filter(ball -> ball.getInnings() == currentInnings)
+                .filter(ball -> ball.getInnings() != null
+                        && ball.getInnings() == currentInnings)
                 .toList();
 
         int totalRuns = inningsBalls.stream()
-                .mapToInt(ball -> ball.getTotalRuns() == null
+                .mapToInt(ball -> ball.getRuns() == null
                         ? 0
-                        : ball.getTotalRuns())
+                        : ball.getRuns())
                 .sum();
 
         int wickets = (int) inningsBalls.stream()
@@ -111,10 +114,7 @@ public class MatchServiceImpl implements MatchService {
                 .filter(ball -> Boolean.TRUE.equals(ball.getLegalDelivery()))
                 .count();
 
-        int completedOvers = legalBalls / 6;
-        int remainingBalls = legalBalls % 6;
-
-        String overs = completedOvers + "." + remainingBalls;
+        String overs = (legalBalls / 6) + "." + (legalBalls % 6);
 
         double runRate = legalBalls == 0
                 ? 0.0

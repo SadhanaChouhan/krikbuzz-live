@@ -1,10 +1,12 @@
 package com.krikbuzz.backend.dto.response;
 
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 
 @Getter
 @AllArgsConstructor
+@Builder
 public class ScoreboardResponse {
 
     private String matchKey;
