@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import useLiveMatch from "./hooks/useLiveMatch";
 import { useAuth } from "./context/AuthContext";
@@ -7,6 +6,7 @@ import Login from "./components/auth/Login";
 import Register from "./components/auth/Register";
 import PredictionCard from "./components/predictions/PredictionCard";
 import Leaderboard from "./components/predictions/Leaderboard";
+import ChatPanel from "./components/chat/ChatPanel";
 
 import "./App.css";
 
@@ -31,7 +31,9 @@ function App() {
     return (
       <main className="app">
         <header className="navbar">
-          <h1>🏏 Krikbuzz<span>Live</span></h1>
+          <h1>
+            🏏 Krikbuzz<span>Live</span>
+          </h1>
         </header>
 
         <section className="auth-section">
@@ -40,10 +42,7 @@ function App() {
               <Login />
               <p className="auth-switch">
                 New to Krikbuzz?{" "}
-                <button
-                  type="button"
-                  onClick={() => setAuthMode("register")}
-                >
+                <button type="button" onClick={() => setAuthMode("register")}>
                   Create Account
                 </button>
               </p>
@@ -53,10 +52,7 @@ function App() {
               <Register onLogin={login} />
               <p className="auth-switch">
                 Already registered?{" "}
-                <button
-                  type="button"
-                  onClick={() => setAuthMode("login")}
-                >
+                <button type="button" onClick={() => setAuthMode("login")}>
                   Login
                 </button>
               </p>
@@ -70,7 +66,9 @@ function App() {
   return (
     <main className="app">
       <header className="navbar">
-        <h1>🏏 Krikbuzz<span>Live</span></h1>
+        <h1>
+          🏏 Krikbuzz<span>Live</span>
+        </h1>
 
         <div className="connection">
           <span className={connected ? "dot online" : "dot"} />
@@ -88,16 +86,16 @@ function App() {
 
       <section className="hero">
         <p className="eyebrow">INTERNATIONAL T20</p>
-        <h2>India <span>VS</span> Australia</h2>
+        <h2>
+          India <span>VS</span> Australia
+        </h2>
         <p className="match-status">● LIVE MATCH</p>
       </section>
 
       <section className="score-card">
         <div className="score-heading">
           <div>
-            <p className="muted">
-              INNINGS {scoreboard?.innings ?? 1}
-            </p>
+            <p className="muted">INNINGS {scoreboard?.innings ?? 1}</p>
             <h3>{scoreboard?.innings === 2 ? "Australia" : "India"}</h3>
           </div>
           <span className="live-badge">LIVE</span>
@@ -149,6 +147,7 @@ function App() {
         <Leaderboard matchKey="demo" refreshTrigger={leaderboardRefresh} />
       </div>
 
+      <ChatPanel matchKey="demo" />
       <section className="commentary">
         <div className="section-heading">
           <h3>Ball-by-ball Commentary</h3>
@@ -176,8 +175,8 @@ function App() {
                   {ball.wicket
                     ? "WICKET!"
                     : ball.runs === 1
-                    ? "1 RUN"
-                    : `${ball.runs} RUNS`}
+                      ? "1 RUN"
+                      : `${ball.runs} RUNS`}
                 </strong>
                 <p>{ball.commentary}</p>
               </div>
