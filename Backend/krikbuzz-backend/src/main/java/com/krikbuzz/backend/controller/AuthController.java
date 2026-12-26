@@ -10,8 +10,6 @@ import org.springframework.web.bind.annotation.RestController;
 import com.krikbuzz.backend.dto.request.LoginRequest;
 import com.krikbuzz.backend.dto.request.SignupRequest;
 import com.krikbuzz.backend.dto.response.LoginResponse;
-import com.krikbuzz.backend.dto.response.UserResponse;
-import com.krikbuzz.backend.entity.User;
 import com.krikbuzz.backend.service.interfaces.AuthService;
 
 import jakarta.validation.Valid;
@@ -25,21 +23,12 @@ public class AuthController {
     private final AuthService authService;
 
     @PostMapping("/signup")
-    public ResponseEntity<UserResponse> signup(
+    public ResponseEntity<LoginResponse> signup(
             @Valid @RequestBody SignupRequest request) {
-
-        User user = authService.signup(request);
-
-        UserResponse response = new UserResponse(
-                user.getId(),
-                user.getName(),
-                user.getEmail(),
-                user.getRole());
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body(response);
-
+                .body(authService.signupWithToken(request));
     }
 
     @PostMapping("/login")

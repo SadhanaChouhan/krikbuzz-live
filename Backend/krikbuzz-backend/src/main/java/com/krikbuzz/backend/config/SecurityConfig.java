@@ -63,19 +63,27 @@ public class SecurityConfig {
                                 .authorizeHttpRequests(auth -> auth
                                                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                                                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                                                .requestMatchers("/api/matches/*/predictions")
+                                                .requestMatchers(HttpMethod.POST, "/api/matches/*/simulate")
+                                                .hasRole("ADMIN")
+                                                .requestMatchers(HttpMethod.POST, "/api/matches/*/predictions")
                                                 .hasRole("FAN")
-                                                .requestMatchers("/api/matches/*/leaderboard")
+                                                .requestMatchers(HttpMethod.POST, "/api/matches/*/chat")
                                                 .hasAnyRole("FAN", "ADMIN")
                                                 .requestMatchers(
                                                                 "/error",
                                                                 "/api/health",
                                                                 "/api/auth/signup",
                                                                 "/api/auth/login",
+                                                                "/ws",
                                                                 "/ws/**",
                                                                 "/api/matches",
                                                                 "/api/matches/*/balls",
-                                                                "/api/matches/*/scoreboard")
+                                                                "/api/matches/*/scoreboard",
+                                                                "/api/matches/*/leaderboard",
+                                                                "/api/matches/*/summaries",
+                                                                "/api/matches/*/ask")
+                                                .permitAll()
+                                                .requestMatchers(HttpMethod.GET, "/api/matches/*/chat")
                                                 .permitAll()
                                                 .anyRequest().authenticated())
                                 .httpBasic(httpBasic -> httpBasic.disable())

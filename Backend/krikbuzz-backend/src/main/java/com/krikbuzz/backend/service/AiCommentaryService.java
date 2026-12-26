@@ -4,9 +4,9 @@ import java.util.Optional;
 
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.krikbuzz.backend.dto.response.BallResponse;
 import com.krikbuzz.backend.entity.Ball;
 import com.krikbuzz.backend.repository.BallRepository;
 import com.krikbuzz.backend.service.interfaces.LiveUpdateService;
@@ -24,67 +24,51 @@ public class AiCommentaryService {
     private final LiveUpdateService liveUpdateService;
 
     @Async("aiTaskExecutor")
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void generateCommentary(String matchKey, Integer seq) {
+        if (!aiService.isAiEnabled()) {
+            return;
+        }
 
         try {
             Optional<Ball> optionalBall =
                     ballRepository.findByMatch_MatchKeyAndSeq(matchKey, seq);
 
             if (optionalBall.isEmpty()) {
-                log.warn("Ball not found for AI commentary: match={}, seq={}",
-                        matchKey, seq);
                 return;
             }
 
             Ball ball = optionalBall.get();
 
             String ballData = String.format(
-                    "Match: %s, Innings: %d, Over: %d, Ball: %d, " +
-                    "Runs on delivery: %d, Total team runs: %d, " +
-                    "Wicket: %s, Legal delivery: %s",
+                    "Match: %s, Innings: %d, Over: %d, Ball: %d, Batter: %s, Bowler: %s, "
+                            + "Runs on delivery: %d, Wicket: %s, Legal delivery: %s",
                     matchKey,
                     ball.getInnings(),
                     ball.getOverNumber(),
                     ball.getBallNumber(),
+                    ball.getBatter() != null ? ball.getBatter() : "Batter",
+                    ball.getBowler() != null ? ball.getBowler() : "Bowler",
                     ball.getRuns(),
-                    ball.getTotalRuns(),
                     Boolean.TRUE.equals(ball.getWicket()),
-                    Boolean.TRUE.equals(ball.getLegalDelivery())
-            );
+                    Boolean.TRUE.equals(ball.getLegalDelivery()));
 
             String commentary = aiService.generateCommentary(ballData);
 
             if (commentary == null || commentary.isBlank()) {
-                log.warn("AI returned empty commentary for match={}, seq={}",
-                        matchKey, seq);
                 return;
             }
 
-            ball.setCommentary(commentary.trim());
+            String cleaned = commentary.replaceAll("\\s+", " ").trim();
+            ball.setCommentary(cleaned);
             ballRepository.save(ball);
 
-            BallResponse updatedResponse = new BallResponse(
-                    ball.getSeq(),
-                    ball.getCycleNumber(),
-                    ball.getInnings(),
-                    ball.getOverNumber(),
-                    ball.getBallNumber(),
-                    ball.getRuns(),
-                    ball.getTotalRuns(),
-                    ball.getWicket(),
-                    ball.getLegalDelivery(),
-                    ball.getCommentary()
-            );
-
-            liveUpdateService.publishBall(matchKey, updatedResponse);
-
-            log.info("AI commentary generated for match={}, seq={}",
-                    matchKey, seq);
+            // Publish as a commentary enrichment event so "type": "ball" streams keep strictly increasing seq.
+            liveUpdateService.publishCommentaryUpdate(matchKey, ball.getSeq(), cleaned);
 
         } catch (Exception ex) {
-            log.error("AI commentary failed for match={}, seq={}",
-                    matchKey, seq, ex);
+            log.warn("AI commentary skipped for match={}, seq={}: {}",
+                    matchKey, seq, ex.getMessage());
         }
     }
 }

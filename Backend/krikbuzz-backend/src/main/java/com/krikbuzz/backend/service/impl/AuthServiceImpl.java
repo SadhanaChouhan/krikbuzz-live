@@ -48,6 +48,20 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    public LoginResponse signupWithToken(SignupRequest request) {
+        User user = signup(request);
+        String token = jwtService.generateToken(user);
+
+        UserResponse userResponse = new UserResponse(
+                user.getId(),
+                user.getName(),
+                user.getEmail(),
+                user.getRole());
+
+        return new LoginResponse(token, userResponse);
+    }
+
+    @Override
     public LoginResponse login(LoginRequest request) {
 
         String email = request.getEmail().trim().toLowerCase();

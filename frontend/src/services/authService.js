@@ -20,6 +20,11 @@ const authService = {
       throw new Error(data.message || `Registration failed (${response.status})`);
     }
 
+    if (data.token && data.user) {
+      sessionStorage.setItem(TOKEN_KEY, data.token);
+      sessionStorage.setItem(USER_KEY, JSON.stringify(data.user));
+    }
+
     return data;
   },
 

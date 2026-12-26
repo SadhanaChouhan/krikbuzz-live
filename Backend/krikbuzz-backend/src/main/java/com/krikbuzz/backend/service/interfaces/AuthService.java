@@ -8,5 +8,6 @@ import com.krikbuzz.backend.entity.User;
 public interface AuthService {
 
     User signup(SignupRequest request);
+    LoginResponse signupWithToken(SignupRequest request);
     LoginResponse login(LoginRequest request);
 }

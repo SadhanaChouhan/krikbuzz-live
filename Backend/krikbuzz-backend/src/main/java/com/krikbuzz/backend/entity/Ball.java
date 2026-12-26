@@ -45,6 +45,10 @@ public class Ball {
 
     private Boolean legalDelivery;
 
+    private String batter;
+
+    private String bowler;
+
     private String commentary;
 
     @Column(nullable = false)

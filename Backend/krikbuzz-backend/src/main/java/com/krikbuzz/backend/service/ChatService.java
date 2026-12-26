@@ -2,13 +2,13 @@ package com.krikbuzz.backend.service;
 
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,6 +19,7 @@ import com.krikbuzz.backend.entity.ChatMessage;
 import com.krikbuzz.backend.repository.ChatMessageRepository;
 import com.krikbuzz.backend.repository.MatchRepository;
 import com.krikbuzz.backend.repository.UserRepository;
+import com.krikbuzz.backend.service.interfaces.LiveUpdateService;
 
 @Service
 public class ChatService {
@@ -27,7 +28,7 @@ public class ChatService {
     private final MatchRepository matchRepository;
     private final UserRepository userRepository;
     private final AiService aiService;
-    private final SimpMessagingTemplate messagingTemplate;
+    private final LiveUpdateService liveUpdateService;
 
     private final Map<String, Deque<Instant>> rateLimits = new ConcurrentHashMap<>();
 
@@ -36,12 +37,12 @@ public class ChatService {
             MatchRepository matchRepository,
             UserRepository userRepository,
             AiService aiService,
-            SimpMessagingTemplate messagingTemplate) {
+            LiveUpdateService liveUpdateService) {
         this.chatRepository = chatRepository;
         this.matchRepository = matchRepository;
         this.userRepository = userRepository;
         this.aiService = aiService;
-        this.messagingTemplate = messagingTemplate;
+        this.liveUpdateService = liveUpdateService;
     }
 
     @Transactional
@@ -59,17 +60,7 @@ public class ChatService {
 
         checkRateLimit(email);
 
-        boolean abusive;
-
-        try {
-            abusive = aiService.isAbusive(text);
-        } catch (Exception ex) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "AI moderation is temporarily unavailable");
-        }
-
-        if (abusive) {
+        if (aiService.isAbusive(text)) {
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "Message blocked by AI moderation");
@@ -92,9 +83,7 @@ public class ChatService {
 
         ChatMessageResponse response = ChatMessageResponse.from(saved);
 
-        messagingTemplate.convertAndSend(
-                "/topic/matches/" + matchKey + "/chat",
-                response);
+        liveUpdateService.publishChat(matchKey, response);
 
         return response;
     }
@@ -133,8 +122,10 @@ public class ChatService {
         List<ChatMessage> messages = chatRepository.findTop50ByMatch_MatchKeyOrderByCreatedAtDesc(
                 matchKey);
 
-        return messages.stream()
-                .map(ChatMessageResponse::from)
-                .toList();
+        List<ChatMessageResponse> chronological = new java.util.ArrayList<>(
+                messages.stream().map(ChatMessageResponse::from).toList());
+        Collections.reverse(chronological);
+
+        return chronological;
     }
 }

@@ -12,7 +12,6 @@ export default function ChatPanel({ matchKey = "demo" }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
-  const subscriptionRef = useRef(null);
   const bottomRef = useRef(null);
 
   const addMessage = useCallback((message) => {
@@ -69,22 +68,14 @@ export default function ChatPanel({ matchKey = "demo" }) {
 
   // Reuse the existing WebSocket connection.
   useEffect(() => {
-    const handleConnection = () => {
-      subscriptionRef.current?.unsubscribe();
-
-      subscriptionRef.current = websocketService.subscribe(
-        `/topic/matches/${matchKey}/chat`,
-        addMessage
-      );
-    };
-
-    const unsubscribeConnection =
-      websocketService.onConnection(handleConnection);
+    const unsubscribeChat = websocketService.onMessage("chat", (payload) => {
+      if (payload?.data) {
+        addMessage(payload.data);
+      }
+    });
 
     return () => {
-      unsubscribeConnection();
-      subscriptionRef.current?.unsubscribe();
-      subscriptionRef.current = null;
+      unsubscribeChat();
     };
   }, [matchKey, addMessage]);
 

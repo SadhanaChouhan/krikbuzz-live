@@ -1,85 +1,98 @@
-import { Client } from "@stomp/stompjs";
-import SockJS from "sockjs-client";
-
-if (typeof globalThis.global === "undefined") {
-  globalThis.global = globalThis;
-}
-
-const WS_URL =
+const RAW_WS_URL =
   import.meta.env.VITE_WS_BASE_URL || "http://localhost:8080/ws";
 
+function buildWsUrl(matchKey, since) {
+  const wsBase = RAW_WS_URL.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
+  const separator = wsBase.includes("?") ? "&" : "?";
+  return `${wsBase}${separator}matchId=${encodeURIComponent(matchKey)}&since=${encodeURIComponent(since)}`;
+}
+
 class WebSocketService {
-  client = null;
-  connectionListeners = new Set();
+  socket = null;
+  reconnectTimer = null;
+  shouldReconnect = false;
+  config = null;
+  messageListeners = new Map();
 
-  connect(onConnected, onError, onDisconnected) {
-    if (this.client?.active) return;
-
-    this.client = new Client({
-      webSocketFactory: () => new SockJS(WS_URL),
-      reconnectDelay: 2500,
-
-      onConnect: () => {
-        onConnected?.();
-
-        this.connectionListeners.forEach((callback) => {
-          callback();
-        });
-      },
-
-      onDisconnect: () => {
-        onDisconnected?.();
-      },
-
-      onWebSocketClose: () => {
-        onDisconnected?.();
-      },
-
-      onStompError: (frame) => {
-        console.error("WebSocket error:", frame.headers.message);
-        onError?.(frame);
-      },
-
-      onWebSocketError: (error) => {
-        console.error("WebSocket connection error:", error);
-        onError?.(error);
-      },
-    });
-
-    this.client.activate();
+  connect({ matchKey = "demo", getSince = () => 0, onConnected, onDisconnected, onError }) {
+    this.disconnect();
+    this.shouldReconnect = true;
+    this.config = { matchKey, getSince, onConnected, onDisconnected, onError };
+    this.openSocket();
   }
 
-  onConnection(callback) {
-    this.connectionListeners.add(callback);
+  openSocket() {
+    if (!this.config || !this.shouldReconnect) return;
 
-    if (this.client?.connected) {
-      callback();
-    }
+    const { matchKey, getSince, onConnected, onDisconnected, onError } = this.config;
+    const since = Math.max(0, Number(getSince?.() ?? 0) || 0);
+    const url = buildWsUrl(matchKey, since);
 
-    return () => {
-      this.connectionListeners.delete(callback);
+    const ws = new WebSocket(url);
+    this.socket = ws;
+
+    ws.onopen = () => {
+      if (this.socket !== ws) return;
+      onConnected?.();
     };
-  }
 
-  subscribe(destination, callback) {
-    if (!this.client?.connected) {
-      console.error("WebSocket is not connected yet.");
-      return null;
-    }
-
-    return this.client.subscribe(destination, (message) => {
+    ws.onmessage = (event) => {
+      if (this.socket !== ws) return;
       try {
-        callback(JSON.parse(message.body));
+        const payload = JSON.parse(event.data);
+        const type = payload?.type;
+        if (!type) return;
+
+        const listeners = this.messageListeners.get(type);
+        if (listeners) {
+          listeners.forEach((callback) => callback(payload));
+        }
       } catch (error) {
         console.error("Invalid WebSocket message:", error);
       }
-    });
+    };
+
+    ws.onerror = (error) => {
+      if (this.socket !== ws) return;
+      onError?.(error);
+    };
+
+    ws.onclose = () => {
+      if (this.socket !== ws) return;
+      this.socket = null;
+      onDisconnected?.();
+
+      if (this.shouldReconnect) {
+        this.reconnectTimer = setTimeout(() => {
+          this.openSocket();
+        }, 2500);
+      }
+    };
+  }
+
+  onMessage(type, callback) {
+    if (!this.messageListeners.has(type)) {
+      this.messageListeners.set(type, new Set());
+    }
+    const set = this.messageListeners.get(type);
+    set.add(callback);
+
+    return () => {
+      set.delete(callback);
+    };
   }
 
   disconnect() {
-    this.connectionListeners.clear();
-    this.client?.deactivate();
-    this.client = null;
+    this.shouldReconnect = false;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.socket) {
+      const ws = this.socket;
+      this.socket = null;
+      ws.close();
+    }
   }
 }
 

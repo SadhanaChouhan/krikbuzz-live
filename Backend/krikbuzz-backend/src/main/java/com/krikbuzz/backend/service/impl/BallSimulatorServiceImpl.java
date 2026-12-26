@@ -1,4 +1,3 @@
-
 package com.krikbuzz.backend.service.impl;
 
 import java.util.List;
@@ -24,6 +23,26 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class BallSimulatorServiceImpl implements BallSimulatorService {
 
+    private static final String[] TEAM_A_BATTERS = {
+            "Rohit Sharma", "Yashasvi Jaiswal", "Virat Kohli", "Suryakumar Yadav",
+            "Rishabh Pant", "Hardik Pandya", "Ravindra Jadeja", "Axar Patel",
+            "Kuldeep Yadav", "Jasprit Bumrah", "Arshdeep Singh"
+    };
+
+    private static final String[] TEAM_B_BATTERS = {
+            "Travis Head", "David Warner", "Mitchell Marsh", "Glenn Maxwell",
+            "Marcus Stoinis", "Tim David", "Matthew Wade", "Pat Cummins",
+            "Mitchell Starc", "Adam Zampa", "Josh Hazlewood"
+    };
+
+    private static final String[] TEAM_A_BOWLERS = {
+            "Jasprit Bumrah", "Arshdeep Singh", "Hardik Pandya", "Kuldeep Yadav", "Axar Patel"
+    };
+
+    private static final String[] TEAM_B_BOWLERS = {
+            "Mitchell Starc", "Josh Hazlewood", "Pat Cummins", "Adam Zampa", "Glenn Maxwell"
+    };
+
     private final BallRepository ballRepository;
     private final MatchRepository matchRepository;
     private final MatchService matchService;
@@ -33,12 +52,19 @@ public class BallSimulatorServiceImpl implements BallSimulatorService {
     @Scheduled(fixedRate = 3000, initialDelay = 3000)
     @Transactional
     public void simulateDemoBall() {
+        matchService.createDemoMatchIfNotExists();
+        simulateBallForMatch("demo");
+    }
 
-        Match match = matchService.createDemoMatchIfNotExists();
+    @Override
+    @Transactional
+    public BallResponse simulateBallForMatch(String matchKey) {
+
+        Match match = matchService.getMatchByKey(matchKey);
 
         List<Ball> allBalls = ballRepository
                 .findByMatch_MatchKeyAndSeqGreaterThanOrderBySeqAsc(
-                        "demo", 0);
+                        matchKey, 0);
 
         int cycleNumber = allBalls.stream()
                 .mapToInt(ball -> ball.getCycleNumber() == null
@@ -80,7 +106,6 @@ public class BallSimulatorServiceImpl implements BallSimulatorService {
 
             Ball lastBall = cycleBalls.get(cycleBalls.size() - 1);
 
-            // Calculate first innings total
             firstInningsRuns = cycleBalls.stream()
                     .filter(ball -> ball.getInnings() == 1)
                     .mapToInt(ball -> ball.getTotalRuns() == null
@@ -88,7 +113,6 @@ public class BallSimulatorServiceImpl implements BallSimulatorService {
                             : ball.getTotalRuns())
                     .sum();
 
-            // Calculate second innings total
             secondInningsRuns = cycleBalls.stream()
                     .filter(ball -> ball.getInnings() == 2)
                     .mapToInt(ball -> ball.getTotalRuns() == null
@@ -96,80 +120,104 @@ public class BallSimulatorServiceImpl implements BallSimulatorService {
                             : ball.getTotalRuns())
                     .sum();
 
-            // Check whether second innings has already chased the target
-            if (lastBall.getInnings() == 2
-                    && secondInningsRuns > firstInningsRuns) {
-
-                match.setStatus("COMPLETED");
+            // If previous cycle already chased target without status flip, start next cycle cleanly
+            if (lastBall.getInnings() == 2 && secondInningsRuns > firstInningsRuns) {
+                cycleNumber++;
+                match.setStatus("LIVE");
                 matchRepository.save(match);
-                return;
-            }
-
-            innings = lastBall.getInnings();
-            overNumber = lastBall.getOverNumber();
-            ballNumber = Boolean.TRUE.equals(lastBall.getLegalDelivery())
-                    ? lastBall.getBallNumber() + 1
-                    : lastBall.getBallNumber();
-
-            if (ballNumber > 6) {
-                ballNumber = 1;
-                overNumber++;
-            }
-
-            if (overNumber > match.getTotalOvers()) {
+                cycleBalls = List.of();
+                firstInningsRuns = 0;
+                secondInningsRuns = 0;
+                innings = 1;
                 overNumber = 1;
-
-                if (innings == 1) {
-                    innings = 2;
-                } else {
-                    match.setStatus("COMPLETED");
-                    matchRepository.save(match);
-                    return;
-                }
-            }
-
-            final int currentInnings = innings;
-
-            long wickets = cycleBalls.stream()
-                    .filter(ball -> ball.getInnings().equals(currentInnings)
-                            && Boolean.TRUE.equals(ball.getWicket()))
-                    .count();
-
-            if (wickets >= 10) {
-                if (innings == 1) {
-                    innings = 2;
-                    overNumber = 1;
-                    ballNumber = 1;
-                    currentInningsWicketsBeforeBall = 0;
-                } else {
-                    match.setStatus("COMPLETED");
-                    matchRepository.save(match);
-                    return;
-                }
+                ballNumber = 1;
             } else {
-                currentInningsWicketsBeforeBall = wickets;
+                innings = lastBall.getInnings();
+                overNumber = lastBall.getOverNumber();
+                ballNumber = Boolean.TRUE.equals(lastBall.getLegalDelivery())
+                        ? lastBall.getBallNumber() + 1
+                        : lastBall.getBallNumber();
+
+                if (ballNumber > 6) {
+                    ballNumber = 1;
+                    overNumber++;
+                }
+
+                if (overNumber > match.getTotalOvers()) {
+                    overNumber = 1;
+
+                    if (innings == 1) {
+                        innings = 2;
+                    } else {
+                        cycleNumber++;
+                        match.setStatus("LIVE");
+                        matchRepository.save(match);
+                        cycleBalls = List.of();
+                        firstInningsRuns = 0;
+                        secondInningsRuns = 0;
+                        innings = 1;
+                        overNumber = 1;
+                        ballNumber = 1;
+                    }
+                }
+
+                if (!cycleBalls.isEmpty()) {
+                    final int currentInnings = innings;
+
+                    long wickets = cycleBalls.stream()
+                            .filter(ball -> ball.getInnings().equals(currentInnings)
+                                    && Boolean.TRUE.equals(ball.getWicket()))
+                            .count();
+
+                    if (wickets >= 10) {
+                        if (innings == 1) {
+                            innings = 2;
+                            overNumber = 1;
+                            ballNumber = 1;
+                            currentInningsWicketsBeforeBall = 0;
+                        } else {
+                            cycleNumber++;
+                            match.setStatus("LIVE");
+                            matchRepository.save(match);
+                            cycleBalls = List.of();
+                            firstInningsRuns = 0;
+                            secondInningsRuns = 0;
+                            innings = 1;
+                            overNumber = 1;
+                            ballNumber = 1;
+                            currentInningsWicketsBeforeBall = 0;
+                        }
+                    } else {
+                        currentInningsWicketsBeforeBall = wickets;
+                    }
+                }
             }
         }
 
         int[] possibleRuns = { 0, 1, 2, 3, 4, 6 };
-
         int runs = possibleRuns[ThreadLocalRandom.current().nextInt(possibleRuns.length)];
-
         boolean wicket = ThreadLocalRandom.current().nextInt(18) == 0;
 
         if (wicket) {
             runs = 0;
         }
 
+        String[] batters = innings == 1 ? TEAM_A_BATTERS : TEAM_B_BATTERS;
+        String[] bowlers = innings == 1 ? TEAM_B_BOWLERS : TEAM_A_BOWLERS;
+
+        int strikerSlot = (int) Math.min(currentInningsWicketsBeforeBall + (ballNumber % 2), batters.length - 1);
+        String batter = batters[strikerSlot];
+        String bowler = bowlers[(overNumber - 1) % bowlers.length];
+
         String commentary = wicket
-                ? "OUT! The batter is dismissed!"
+                ? String.format("OUT! %s dismisses %s!", bowler, batter)
                 : runs == 0
-                        ? "Dot ball! No runs scored."
+                        ? String.format("Dot ball from %s to %s. No run.", bowler, batter)
                         : runs == 4
-                                ? "FOUR! Beautiful boundary!"
+                                ? String.format("FOUR! %s drives %s to the boundary!", batter, bowler)
                                 : runs == 6
-                                        ? "SIX! What a massive hit!"
-                                        : runs + " run(s) scored.";
+                                        ? String.format("SIX! %s launches %s over the ropes!", batter, bowler)
+                                        : String.format("%s takes %d run(s) off %s.", batter, runs, bowler);
 
         Ball ball = Ball.builder()
                 .match(match)
@@ -182,6 +230,8 @@ public class BallSimulatorServiceImpl implements BallSimulatorService {
                 .totalRuns(runs)
                 .wicket(wicket)
                 .legalDelivery(true)
+                .batter(batter)
+                .bowler(bowler)
                 .commentary(commentary)
                 .build();
 
@@ -211,11 +261,15 @@ public class BallSimulatorServiceImpl implements BallSimulatorService {
                 ball.getTotalRuns(),
                 ball.getWicket(),
                 ball.getLegalDelivery(),
+                ball.getBatter(),
+                ball.getBowler(),
                 ball.getCommentary());
 
         eventPublisher.publishEvent(
                 new BallCreatedEvent(
                         match.getMatchKey(),
                         ballResponse));
+
+        return ballResponse;
     }
 }

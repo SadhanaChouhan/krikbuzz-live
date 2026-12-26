@@ -26,7 +26,11 @@ export function AuthProvider({ children }) {
   };
 
   const signup = async (name, email, password) => {
-    await authService.signup(name, email, password);
+    const data = await authService.signup(name, email, password);
+    if (data.token && data.user) {
+      setUser(data.user);
+      return data.user;
+    }
     return login(email, password);
   };
 
